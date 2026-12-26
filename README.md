@@ -27,6 +27,16 @@ flowchart LR
 
 The sources are copies from [SPI-Master-RTL-to-STA](https://github.com/sinjinigupta01/SPI-Master-RTL-to-STA), [AXI4-Lite-UVM-Verification](https://github.com/sinjinigupta01/AXI4-Lite-UVM-Verification) and [axis-qos-router](https://github.com/sinjinigupta01/axis-qos-router), so this repository runs on its own.
 
+## Results
+
+Latest CI regression with two seeds: 87 runs, 79 pass and 8 fail on purpose as required. All planned functional bins are covered.
+
+| Suite | Passing runs | Covered bins | Smallest run set with the same coverage |
+|---|---:|---:|---:|
+| `spi` | 36 | 18/18 | 1 |
+| `axi4lite` | 3 | 43/43 | 1 |
+| `router` | 40 | 179/179 | 2 (12 s of simulation instead of 152 s) |
+
 ## Run it
 
 Linux or WSL Ubuntu with g++ 11 or newer, make, git, perl, python3-venv and iverilog:
