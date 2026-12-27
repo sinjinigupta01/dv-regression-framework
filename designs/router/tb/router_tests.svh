@@ -2,10 +2,12 @@ class base_test extends uvm_test;
   `uvm_component_utils(base_test)
   router_env env;
   int        voq = 1;
+  int        cdc = 0;                    // 1: every port has its own clock
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
   function void build_phase(uvm_phase phase);
     env = router_env::type_id::create("env", this);
     void'(uvm_config_db#(int)::get(this, "", "voq", voq));
+    void'(uvm_config_db#(int)::get(this, "", "cdc", cdc));
     uvm_root::get().set_timeout(2ms);      // a deadlock becomes a UVM_FATAL
   endfunction
 
@@ -21,6 +23,16 @@ class base_test extends uvm_test;
   endtask
 
   virtual task main(); endtask
+
+  // With port FIFOs, an accepted packet reaches the core later. The mode it was sent
+  // under must stay until the core has judged it.
+  task set_lossy(bit v);
+    if (cdc != 0) begin
+      for (int i = 0; i < 5000 && env.sb.pending() != 0; i++) env.ctrl.clocks(1);
+      env.ctrl.clocks(2);
+    end
+    env.ctrl.vif.cfg_lossy <= v;
+  endtask
 
   task drain();
     env.set_ready(100);
@@ -84,7 +96,7 @@ class lossy_test extends base_test;               // overload in drop mode
   `uvm_component_utils(lossy_test)
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
   task main();
-    env.ctrl.vif.cfg_lossy <= 1;
+    set_lossy(1);
     env.ctrl.clocks(2);
     env.set_ready(15); traffic(80, .bad(10), .over(10));
     env.set_ready(15); traffic(80, .len_max(2));             // descriptor FIFO fills first
@@ -188,7 +200,7 @@ class reset_test extends base_test;               // reset at random points, the
   task main();
     repeat (25) begin
       bit done = 0;
-      env.ctrl.vif.cfg_lossy <= $urandom_range(1);
+      set_lossy($urandom_range(1));
       env.set_ready($urandom_range(100, 20));
       fork
         begin traffic($urandom_range(12, 1), .bad(10), .over(20), .gap(1)); done = 1; end
@@ -199,7 +211,7 @@ class reset_test extends base_test;               // reset at random points, the
         end
       join
     end
-    env.ctrl.vif.cfg_lossy <= 0;
+    set_lossy(0);
     env.ctrl.clocks(5);
     traffic(20);
   endtask
@@ -234,7 +246,7 @@ class sideband_test extends base_test;            // tdest and tuser count on th
     env.ctrl.vif.side_noise <= 1;
     foreach (env.src[i]) env.src[i].drv.side_noise = 1;
     env.set_ready(60); traffic(80, .bad(10), .over(10), .gap(1));
-    env.ctrl.vif.cfg_lossy <= 1;
+    set_lossy(1);
     env.ctrl.clocks(2);
     env.set_ready(20); traffic(80, .bad(10), .over(10));
   endtask

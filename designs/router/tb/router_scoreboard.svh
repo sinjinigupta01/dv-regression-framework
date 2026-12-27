@@ -74,6 +74,11 @@ class router_scoreboard extends uvm_scoreboard;
     foreach (verdicts[i, j]) verdicts[i][j] = 0;
   endfunction
 
+  function int pending();               // accepted, but no verdict yet
+    pending = 0;
+    foreach (awaiting[i]) pending += awaiting[i].size();
+  endfunction
+
   function int outstanding();
     outstanding = 0;
     foreach (awaiting[i]) outstanding += awaiting[i].size();
