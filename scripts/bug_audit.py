@@ -102,7 +102,7 @@ def wrapper_runs(work, f):
     return [(f"AXI to SPI loop, RX_INDEXED={x}", [verilate(work, src, "spi_loop", f"loop{x}", "-DAXI_SPI", f"-GRX_INDEXED={x}")], printed(*need))
             for x in (0, 1)]
 
-TESTS = ["reset", "error", "lossy", "mode_switch", "random", "sideband", "qos_order", "starvation", "smoke", "perf", "hol"]
+TESTS = ["reset", "reset_order", "error", "lossy", "mode_switch", "random", "sideband", "qos_order", "starvation", "smoke", "perf", "hol"]
 
 def router_runs(work, f, voq):
     src = [f[m] for m in ("axis_ingress", "axis_ingress_voq", "qos_arbiter", "axis_egress", "axis_router")]
@@ -126,6 +126,9 @@ TARGETS = {
     "router_voq":          (["axis_ingress_voq", "qos_arbiter", "axis_egress", "axis_router"], ROUTER_RTL, lambda w, f: router_runs(w, f, 1), None),
     "router_single":       (["axis_ingress"], ROUTER_RTL, lambda w, f: router_runs(w, f, 0), None),
 }
+
+
+HELPER = {"spi_master": SPI_RTL["reset_sync"], "spi_slave": SPI_RTL["reset_sync"], "axis_egress": ROUTER_RTL["qos_arbiter"]}
 
 
 def inside(text, macro):
@@ -210,8 +213,8 @@ def audit(name, out, shard, prove):
     for b in new:
         if prove:
             from regress.equiv import compare
-            _, rtl, _, macro = TARGETS[name]
-            b["proof"] = compare(rtl[b["module"]].read_text(), b, rtl["reset_sync"] if name == "spi_master" or name == "spi_slave" else None)
+            rtl = TARGETS[name][1]
+            b["proof"] = compare(rtl[b["module"]].read_text(), b, HELPER.get(b["module"]))
         print(f"   {b['module']}.sv:{b['line'] + 1}  {b['old']}  ->  {b['new']}  [{b['what']}]  {b.get('proof', '')}", flush=True)
     return bugs, new
 

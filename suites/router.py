@@ -8,7 +8,7 @@ SOURCES = [f"{D}/{f}" for f in (
     "tb/router_ifs.sv", "tb/router_pkg.sv", "tb/tb_top.sv")]
 BUILDS = {f"router_{arch}": uvm_build("tb_top", SOURCES, f"+incdir+{D}/tb", f"-GVOQ={v}")
           for arch, v in (("voq", 1), ("single", 0))}
-TESTS = ["smoke", "random", "error", "lossy", "mode_switch", "qos_order", "starvation", "reset", "sideband", "perf", "hol"]
+TESTS = ["smoke", "random", "error", "lossy", "mode_switch", "qos_order", "starvation", "reset", "reset_order", "sideband", "perf", "hol"]
 
 
 def cases(seeds):

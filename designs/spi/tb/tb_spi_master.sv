@@ -56,6 +56,7 @@ module tb_spi_master;
     realtime t_cs_fall = -1.0e9, t_cs_rise = -1.0e9, t_first_edge, t_last_edge;
     realtime t_prev_cs_rise = -1.0e9;
     integer  timing_errors = 0;
+    always @(negedge rst_n) t_prev_cs_rise = -1.0e9;     // a reset ends the idle-gap rule
 
     // In the random phase MISO and all inputs change on every clock.
     reg stress = 0, stress_miso = 0;
@@ -269,6 +270,40 @@ module tb_spi_master;
         end
     endtask
 
+    // One frame per clock position, each cut by a reset at that position. Random
+    // resets hit one-clock states such as the done pulse only by luck.
+    task reset_everywhere;
+        integer k, r, frame_clocks;
+        begin
+            while (busy) @(posedge clk);
+            @(posedge clk) stress = 1;
+            frame_clocks = 1 + CS_SETUP + (2 * DATA_W - 1) * CLK_DIV + CS_HOLD + CS_IDLE;
+            for (k = 0; k <= frame_clocks + 1; k = k + 1) begin
+                r = $random;
+                @(posedge clk);
+                start <= 1; cpol <= k[0]; cpha <= k[1]; stress_miso <= 1; tx_data <= {DATA_W{1'b1}};
+                @(posedge clk);
+                start <= 0;
+                repeat (k) @(posedge clk);
+                #2 rst_n = 0;
+                repeat (1 + r[0]) @(posedge clk);
+                #2 rst_n = 1;
+                // The next frame uses the other phase and must be clean.
+                repeat (2) @(posedge clk);
+                @(posedge clk);
+                start <= 1; cpha <= !k[1]; tx_data <= $random;
+                @(posedge clk);
+                start <= 0;
+                repeat (CS_SETUP + 2 * CLK_DIV + 2) @(posedge clk);
+                #2 rst_n = 0;
+                @(posedge clk);
+                #2 rst_n = 1;
+                repeat (2) @(posedge clk);
+            end
+            @(posedge clk) stress = 0;
+        end
+    endtask
+
     // Nothing is held steady: start, mode, data and MISO are random on every
     // clock, with resets at random times. Only the model decides what is right.
     task random_inputs(input integer clocks);
@@ -352,6 +387,7 @@ module tb_spi_master;
         start_while_busy(8'h96, 8'h69);
         for (m = 0; m < 4; m = m + 1)
             reset_mid_transfer(m);
+        reset_everywhere;
         random_inputs(60 * (2 * DATA_W * CLK_DIV + CS_SETUP + CS_HOLD + CS_IDLE));
 
         // Check every reachable bin.

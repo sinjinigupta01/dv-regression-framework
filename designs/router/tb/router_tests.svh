@@ -205,6 +205,28 @@ class reset_test extends base_test;               // reset at random points, the
   endtask
 endclass
 
+class reset_order_test extends base_test;         // the first tie after a reset must always go to port 0
+  `uvm_component_utils(reset_order_test)
+  function new(string name, uvm_component parent); super.new(name, parent); endfunction
+  task main();
+    env.sb.keep_log = 1;
+    for (int round = 0; round < 16; round++) begin
+      int d = round % N;
+      send((round / N) % N, d, 1, 1);             // moves the round-robin pointer of output d
+      env.ctrl.clocks(12);
+      env.ctrl.reset(2);
+      env.sb.out_log[d].delete();
+      fork
+        send(0, d, 1, 2); send(1, d, 1, 2); send(2, d, 1, 2); send(3, d, 1, 2);
+      join
+      env.ctrl.clocks(40);
+      if (env.sb.out_log[d].size() != N) `uvm_error("RESET_COUNT", $sformatf("got %0d packets", env.sb.out_log[d].size()))
+      else foreach (env.sb.out_log[d][k]) if (env.sb.out_log[d][k].tid != k)
+        `uvm_error("RESET_ORDER", $sformatf("output %0d: place %0d went to port %0d", d, k, env.sb.out_log[d][k].tid))
+    end
+  endtask
+endclass
+
 class sideband_test extends base_test;            // tdest and tuser count on the first beat only
   `uvm_component_utils(sideband_test)
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
