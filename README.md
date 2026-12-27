@@ -37,7 +37,7 @@ Latest CI regression with two seeds: 119 runs, 108 pass and 11 fail on purpose a
 | `spi` | 51 | 18/18 | 1 |
 | `spi_uvm` | 2 | 44/44 | 1 |
 | `axi4lite` | 7 | 43/43 | 1 |
-| `router` | 48 | 179/179 | 2 (12 s of simulation instead of 152 s) |
+| `router` | 48 | 179/179 | 2 (8 s of simulation instead of 132 s) |
 
 ## Run it
 
