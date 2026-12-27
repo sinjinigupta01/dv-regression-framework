@@ -1,7 +1,8 @@
 name: Bug audit
 on:
   push:
-    branches: [main, bug-audit]
+    branches: [main]
+    paths: ['designs/**', 'audit/**', 'regress/automut.py', 'regress/equiv.py', 'scripts/bug_audit.py', '.github/workflows/bug-audit.yml']
   pull_request:
   workflow_dispatch:
 permissions:

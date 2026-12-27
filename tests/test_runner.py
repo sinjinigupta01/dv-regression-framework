@@ -214,7 +214,7 @@ class RunnerTests(unittest.TestCase):
     def test_spi_matrix_and_validation(self):
         # Validate native matrix size.
         matrix=run.validate(cases([1,2,3,4,5]))
-        self.assertEqual(len(matrix),80)
+        self.assertEqual(len(matrix),110)
         self.assertEqual(sum(c["expect"]=="FAIL" for c in matrix),8)
         self.assertTrue(all(c["required_failure"] for c in matrix if c["expect"]=="FAIL"))
         self.assertEqual(len(run.expand([{"name":"foo","seeds":[1,2],"argv":["sim","{seed}"]}])),2)

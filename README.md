@@ -21,23 +21,23 @@ flowchart LR
 
 | Suite | Design | Bench | Simulator |
 |---|---|---|---|
-| `spi` | SPI master and slave, 4 modes, 12 legal configurations | Native self-checking, plus 8 runs that must fail | Icarus Verilog |
+| `spi` | SPI master and slave, 4 modes, 17 legal configurations | Native self-checking with per-clock reference models, plus 8 runs that must fail | Icarus Verilog |
 | `spi_uvm` | SPI master and slave in loopback, unrelated clocks | Layered UVM: agent, separate wire and host monitors, three-stream scoreboard; plus 2 fault tests that must fail | Verilator |
-| `axi4lite` | AXI4-Lite register slave | UVM | Verilator |
+| `axi4lite` | AXI4-Lite register slave | UVM: directed, constrained random, and overlapping reads and writes with resets; plus 1 fault test that must fail | Verilator |
 | `router` | 4-port AXI4-Stream packet router, two architectures | UVM with bound SVA checkers | Verilator |
 
 The sources are copies from [SPI-Master-RTL-to-STA](https://github.com/sinjinigupta01/SPI-Master-RTL-to-STA), [AXI4-Lite-UVM-Verification](https://github.com/sinjinigupta01/AXI4-Lite-UVM-Verification) and [axis-qos-router](https://github.com/sinjinigupta01/axis-qos-router), so this repository runs on its own.
 
 ## Results
 
-Latest CI regression with two seeds: 91 runs, 81 pass and 10 fail on purpose as required. All planned functional bins are covered.
+Latest CI regression with two seeds: 119 runs, 108 pass and 11 fail on purpose as required. All planned functional bins are covered.
 
 | Suite | Passing runs | Covered bins | Smallest run set with the same coverage |
 |---|---:|---:|---:|
-| `spi` | 36 | 18/18 | 1 |
+| `spi` | 51 | 18/18 | 1 |
 | `spi_uvm` | 2 | 44/44 | 1 |
-| `axi4lite` | 3 | 43/43 | 1 |
-| `router` | 40 | 179/179 | 2 (12 s of simulation instead of 152 s) |
+| `axi4lite` | 7 | 43/43 | 1 |
+| `router` | 48 | 179/179 | 2 (12 s of simulation instead of 152 s) |
 
 ## Run it
 
@@ -69,6 +69,32 @@ A clean exit code is not enough. All of these must hold:
 - Required coverage bins were hit.
 
 A truncated log, a simulator crash, a timeout, a wrong seed or a summary that contradicts its own messages is reported as a failure. Negative tests must fail for the stated reason: any other error in the same run makes them red.
+
+## Bug audit: are the tests strong enough?
+
+Coverage shows what was exercised, not whether a mistake would be noticed. `scripts/bug_audit.py` plants every simple RTL bug, one at a time: a wrong operator, a missing reset, a forgotten condition. All versions are compiled into one simulator, and each is run against the tests.
+
+| Target | Bugs planted | Caught | No visible effect | Missed |
+|---|---:|---:|---:|---:|
+| SPI reset synchronizer | 12 | 12 | 0 | 0 |
+| SPI master | 215 | 196 | 19 | 0 |
+| SPI slave | 123 | 110 | 13 | 0 |
+| AXI4-Lite registers | 134 | 125 | 9 | 0 |
+| AXI4-Lite peripheral | 199 | 188 | 11 | 0 |
+| AXI4-Lite to SPI wrapper | 142 | 141 | 1 | 0 |
+| Router, virtual output queues | 407 | 353 | 54 | 0 |
+| Router, single-queue ingress | 219 | 204 | 15 | 0 |
+| Total | 1,451 | 1,329 | 122 | 0 |
+
+A change without visible effect is, for example, a different reset value in a register that is always loaded before it is read. Each of the 122 has a written reason in [audit/accepted.json](audit/accepted.json), and CI fails if any other bug slips through.
+
+The first run missed real bugs in all three designs' benches. No bug was found in the RTL itself. The [error log](docs/error_log.md) explains the holes in the tools, and links to the logs of the designs.
+
+```bash
+python3 scripts/bug_audit.py --target spi_slave --out build/audit1          # minutes; the router takes much longer
+```
+
+What this does not show: only single, simple changes are planted. A missing feature or a misunderstood specification needs a review, not an audit. For 88 of the 122 a SAT solver also found no difference, within 9 to 40 clocks at small parameters. For the other 34, all in the virtual-output-queue ingress, the solver ran out of time, so they rest on the written reason alone.
 
 ## Does it catch real bugs?
 
