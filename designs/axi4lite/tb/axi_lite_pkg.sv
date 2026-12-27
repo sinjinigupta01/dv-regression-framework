@@ -426,6 +426,7 @@ package axi_lite_pkg;
         env.coverage_collector.check_regression();
       `uvm_info("CHECKED", $sformatf("Checked %0d reads and %0d writes",
                                    env.scoreboard.reads, env.scoreboard.writes), UVM_LOW)
+      $display("CHECKED: transfers=%0d", env.scoreboard.reads + env.scoreboard.writes);
       phase.drop_objection(this);
     endtask
   endclass

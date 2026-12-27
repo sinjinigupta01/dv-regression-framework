@@ -24,7 +24,7 @@ sub record_issue {
     my $category = $msg =~ /timeout|watchdog|timed?\s*out/i ? 'timeout'
         : $msg =~ /cover(?:age|group)|unhit bin/i ? 'coverage'
         : $msg =~ /assert|checker:|protocol|SCLK|CS_N|handshake|rx_valid/i ? 'protocol'
-        : $msg =~ /scoreboard|mismatch|\b(?:master|slave) got\b|expected.*actual|actual.*expected/i ? 'data_mismatch'
+        : $msg =~ /scoreboard|mismatch|\b(?:master|slave) got\b|expected.*actual|actual.*expected|expected.*saw/i ? 'data_mismatch'
         : $msg =~ /parameter|must be|configuration|config_db|factory/i ? 'configuration'
         : $msg =~ /license|elaborat|compil|cannot open|not found/i ? 'infrastructure'
         : 'other';
@@ -104,6 +104,15 @@ while (my $line = <$fh>) {
             $fail = 1;
             record_issue('ERROR','SPI_CHECKER',$line,$line);
         }
+    }
+
+    # Read completed UVM transactions.
+    if ($line =~ /^CHECKED:\s*transfers=(\d+)\s*$/) {
+        my $count = 0+$1;
+        malformed("Conflicting transfer counts")
+            if defined $transfers && $transfers != $count;
+        $transfers = $count;
+        malformed("Zero completed transfers") unless $count > 0;
     }
 
     # Verify recorded seed.

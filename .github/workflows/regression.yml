@@ -23,7 +23,7 @@ jobs:
           source setup.sh
           seeds="1 2"
           if [ "${{ github.event_name }}" = schedule ]; then seeds="$(seq -s ' ' 1 10)"; fi
-          python3 -m regress run --suite spi axi4lite router --seeds $seeds --jobs 4 --out build/ci
+          python3 -m regress run --suite spi spi_uvm axi4lite router --seeds $seeds --jobs 4 --out build/ci
           python3 -m regress rank build/ci/summary.json
       - name: Replay one UVM run and compare its stimulus
         shell: bash

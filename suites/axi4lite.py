@@ -7,5 +7,5 @@ BUILDS = {"axi4lite": uvm_build("tb_top", [f"{D}/tb/axi_lite_if.sv", f"{D}/rtl/a
 
 
 def cases(seeds):
-    return [uvm_case("axi4lite", "axi_smoke_test", seeds[0])] + \
-           [uvm_case("axi4lite", "axi_regression_test", s) for s in seeds]
+    return [uvm_case("axi4lite", "axi_smoke_test", seeds[0], expected_transfers=3)] + \
+           [uvm_case("axi4lite", "axi_regression_test", s, expected_transfers=186) for s in seeds]

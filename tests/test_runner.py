@@ -78,6 +78,20 @@ class LogParserTests(unittest.TestCase):
         self.assertEqual(self.parse("PASS: 0 transfers, 0 errors\n", "spi")["outcome"], "FAIL")
         self.assertEqual(self.parse("# ** Error: broken\nUVM_ERROR : 0\nUVM_FATAL : 0\n")["outcome"], "FAIL")
 
+    def test_uvm_checked_transfer_count(self):
+        # Conflicting or empty scoreboard counts are not a pass.
+        end="UVM_ERROR : 0\nUVM_FATAL : 0\n"
+        self.assertEqual(self.parse("CHECKED: transfers=186\n"+end)["transfers"],186)
+        self.assertEqual(self.parse("CHECKED: transfers=186\n"+end)["outcome"],"PASS")
+        self.assertEqual(self.parse("CHECKED: transfers=186\nCHECKED: transfers=185\n"+end)["outcome"],"FAIL")
+        self.assertEqual(self.parse("CHECKED: transfers=0\n"+end)["outcome"],"FAIL")
+
+    def test_axi_failure_classification(self):
+        # The AXI scoreboard's wording counts as a data mismatch.
+        r=self.parse("UVM_ERROR @ 4: sb [DATA] addr=00 expected=ff saw=12\nUVM_ERROR : 1\nUVM_FATAL : 0\n")
+        self.assertEqual(r["issues"][0]["category"],"data_mismatch")
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         # Create temporary test workspace.
@@ -209,6 +223,22 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run.validate([{"name":"neg","expect":"FAIL","argv":["sim"]}])
 
+
+    def test_spi_wire_fault_signature(self):
+        # Only the exact corruption is accepted.
+        from suites.spi_uvm import WIRE_FAULT
+        good="[SPI_DATA] frame=0 expected_mosi=00 wire_mosi=ff slave_rx=ff expected_miso=ff wire_miso=ff master_rx=ff"
+        self.assertRegex(good,WIRE_FAULT)
+        self.assertNotRegex(good.replace("slave_rx=ff","slave_rx=01"),WIRE_FAULT)
+        self.assertNotRegex(good.replace("frame=0","frame=1"),WIRE_FAULT)
+
+    def test_dashboard_escapes_log_text(self):
+        # Log text must not become markup.
+        c=self.case("bad","print('UVM_ERROR @ 1: sb [X] <script>alert(1)</script>\\nUVM_ERROR : 1\\nUVM_FATAL : 0')")
+        self.assertEqual(run.run_all(run.validate([c]),self.root,self.root/"html",1,5),1)
+        page=(self.root/"html"/"dashboard.html").read_text()
+        self.assertIn("&lt;script&gt;",page)
+        self.assertNotIn("<script>",page)
 
     def test_shared_build(self):
         # One build feeds several cases, and a broken build fails all of them.

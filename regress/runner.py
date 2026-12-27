@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SCHEMA = 2
 GOOD = {"PASS", "XFAIL"}
-SUITES = ["spi", "axi4lite", "router"]
+SUITES = ["spi", "spi_uvm", "axi4lite", "router"]
 BIN_NAME = re.compile(r"[A-Za-z0-9_.:-]+")
 PLACEHOLDER = re.compile(r"\{(root|seed|build)\}")
 

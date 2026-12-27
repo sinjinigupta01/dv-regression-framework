@@ -2,7 +2,7 @@
 
 [![Regression](https://github.com/sinjinigupta01/dv-regression-framework/actions/workflows/regression.yml/badge.svg)](https://github.com/sinjinigupta01/dv-regression-framework/actions/workflows/regression.yml)
 
-One command runs seeded regressions on three designs, decides pass or fail from evidence rather than exit codes, groups failures by cause, merges functional coverage and picks the smallest set of runs that keeps it. It uses open-source simulators only.
+One command runs seeded regressions on three designs (SPI, AXI4-Lite and a packet router), decides pass or fail from evidence rather than exit codes, groups failures by cause, merges functional coverage and picks the smallest set of runs that keeps it. It uses open-source simulators only.
 
 ```mermaid
 flowchart LR
@@ -22,6 +22,7 @@ flowchart LR
 | Suite | Design | Bench | Simulator |
 |---|---|---|---|
 | `spi` | SPI master and slave, 4 modes, 12 legal configurations | Native self-checking, plus 8 runs that must fail | Icarus Verilog |
+| `spi_uvm` | SPI master and slave in loopback, unrelated clocks | Layered UVM: agent, separate wire and host monitors, three-stream scoreboard; plus 2 fault tests that must fail | Verilator |
 | `axi4lite` | AXI4-Lite register slave | UVM | Verilator |
 | `router` | 4-port AXI4-Stream packet router, two architectures | UVM with bound SVA checkers | Verilator |
 
@@ -29,11 +30,12 @@ The sources are copies from [SPI-Master-RTL-to-STA](https://github.com/sinjinigu
 
 ## Results
 
-Latest CI regression with two seeds: 87 runs, 79 pass and 8 fail on purpose as required. All planned functional bins are covered.
+Latest CI regression with two seeds: 91 runs, 81 pass and 10 fail on purpose as required. All planned functional bins are covered.
 
 | Suite | Passing runs | Covered bins | Smallest run set with the same coverage |
 |---|---:|---:|---:|
 | `spi` | 36 | 18/18 | 1 |
+| `spi_uvm` | 2 | 44/44 | 1 |
 | `axi4lite` | 3 | 43/43 | 1 |
 | `router` | 40 | 179/179 | 2 (12 s of simulation instead of 152 s) |
 
@@ -43,7 +45,7 @@ Linux or WSL Ubuntu with g++ 11 or newer, make, git, perl, python3-venv and iver
 
 ```bash
 source setup.sh
-python3 -m regress run --suite spi axi4lite router --seeds 1 2 3 --out build/run1
+python3 -m regress run --suite spi spi_uvm axi4lite router --seeds 1 2 3 --out build/run1
 ```
 
 Open `build/run1/dashboard.html`. For a first try, `--suite spi` needs no UVM build and finishes in seconds.
@@ -60,7 +62,8 @@ python3 -m unittest discover -s tests                                        # t
 
 A clean exit code is not enough. All of these must hold:
 
-- The log contains a complete UVM summary, or the native bench's final line with the exact transfer count.
+- The log contains a complete UVM summary, or the native bench's final line.
+- SPI and AXI4-Lite runs report exactly the planned number of checked transfers.
 - The summary agrees with the errors actually printed.
 - UVM and seeded runs echo the requested seed, and the stimulus trace is present.
 - Required coverage bins were hit.
