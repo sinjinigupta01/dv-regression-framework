@@ -54,6 +54,7 @@ endclass
 class axis_source_driver extends uvm_driver #(axis_packet);
   `uvm_component_utils(axis_source_driver)
   virtual axis_if vif;
+  bit side_noise;       // random tdest/tuser after the first beat
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
 
   task run_phase(uvm_phase phase);
@@ -81,8 +82,8 @@ class axis_source_driver extends uvm_driver #(axis_packet);
       vif.tdata  <= p.data[i];
       vif.tlast  <= (i == p.data.size() - 1);
       vif.tkeep  <= (i == p.data.size() - 1) ? p.last_keep : 4'hF;
-      vif.tdest  <= p.dest;
-      vif.tuser  <= p.qos;
+      vif.tdest  <= (side_noise && i > 0) ? 3'($urandom) : p.dest;
+      vif.tuser  <= (side_noise && i > 0) ? 2'($urandom) : p.qos;
       do @(posedge vif.clk); while (vif.rst_n && !vif.tready);
       vif.tvalid <= 0;
       if (!vif.rst_n) return;

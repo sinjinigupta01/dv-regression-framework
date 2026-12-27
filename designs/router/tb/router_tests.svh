@@ -205,6 +205,19 @@ class reset_test extends base_test;               // reset at random points, the
   endtask
 endclass
 
+class sideband_test extends base_test;            // tdest and tuser count on the first beat only
+  `uvm_component_utils(sideband_test)
+  function new(string name, uvm_component parent); super.new(name, parent); endfunction
+  task main();
+    env.ctrl.vif.side_noise <= 1;
+    foreach (env.src[i]) env.src[i].drv.side_noise = 1;
+    env.set_ready(60); traffic(80, .bad(10), .over(10), .gap(1));
+    env.ctrl.vif.cfg_lossy <= 1;
+    env.ctrl.clocks(2);
+    env.set_ready(20); traffic(80, .bad(10), .over(10));
+  endtask
+endclass
+
 class perf_test extends base_test;                // four disjoint flows of full packets, no stalls
   `uvm_component_utils(perf_test)
   function new(string name, uvm_component parent); super.new(name, parent); endfunction

@@ -11,6 +11,7 @@ module tb_spi_master;
     parameter CS_SETUP = 4;
     parameter CS_HOLD  = 4;
     parameter CS_IDLE  = 4;
+    parameter RX_INDEXED = 0;
 
     localparam real T_CLK = 10.0;   // 100 MHz system clock
 
@@ -32,7 +33,8 @@ module tb_spi_master;
 `else
     spi_master #(
         .DATA_W(DATA_W), .CLK_DIV(CLK_DIV),
-        .CS_SETUP(CS_SETUP), .CS_HOLD(CS_HOLD), .CS_IDLE(CS_IDLE)
+        .CS_SETUP(CS_SETUP), .CS_HOLD(CS_HOLD), .CS_IDLE(CS_IDLE),
+        .RX_INDEXED(RX_INDEXED)
     ) dut (
 `endif
         .clk(clk), .rst_n(rst_n),
@@ -55,11 +57,23 @@ module tb_spi_master;
     realtime t_prev_cs_rise = -1.0e9;
     integer  timing_errors = 0;
 
-    assign miso = cs_n ? 1'bz : slave_miso;
+    // In the random phase MISO and all inputs change on every clock.
+    reg stress = 0, stress_miso = 0;
+    assign miso = stress ? stress_miso : cs_n ? 1'bz : slave_miso;
+
+    // Compare every output on every clock.
+    spi_master_model #(
+        .DATA_W(DATA_W), .CLK_DIV(CLK_DIV),
+        .CS_SETUP(CS_SETUP), .CS_HOLD(CS_HOLD), .CS_IDLE(CS_IDLE)
+    ) u_model (
+        .clk(clk), .rst_n(rst_n), .start(start), .cpol(cpol), .cpha(cpha), .miso(miso),
+        .tx_data(tx_data), .rx_data(rx_data), .busy(busy), .done(done),
+        .sclk(sclk), .mosi(mosi), .cs_n(cs_n)
+    );
 
     // Check external bus timing.
     spi_protocol_checker #(.DATA_W(DATA_W)) u_checker (
-        .rst_n(rst_n), .cpol(cpol), .cpha(cpha),
+        .rst_n(rst_n && !stress), .cpol(cpol), .cpha(cpha),
         .sclk(sclk), .cs_n(cs_n), .mosi(mosi), .miso(miso)
     );
 
@@ -255,6 +269,41 @@ module tb_spi_master;
         end
     endtask
 
+    // Nothing is held steady: start, mode, data and MISO are random on every
+    // clock, with resets at random times. Only the model decides what is right.
+    task random_inputs(input integer clocks);
+        integer k, r, accepted_before, noise;
+        begin
+            if (!$value$plusargs("seed=%d", noise)) noise = 1;
+            repeat (4) r = $random(noise);         // small seeds start out correlated
+            while (busy) @(posedge clk);
+            @(posedge clk) stress = 1;
+            accepted_before = u_model.accepted;
+            for (k = 0; k < clocks; k = k + 1) begin
+                @(posedge clk);
+                r = $random(noise);
+                start       <= (r[3:0] < 4);
+                cpol        <= r[4];
+                cpha        <= r[5];
+                stress_miso <= r[6];
+                tx_data     <= $random(noise);
+                if (r[18:8] == 0) begin
+                    #2 rst_n = 0;
+                    repeat (1 + r[20:19]) @(posedge clk);
+                    #2 rst_n = 1;
+                end
+            end
+            start <= 0;
+            repeat (2) @(posedge clk);
+            while (busy) @(posedge clk);
+            if (u_model.accepted - accepted_before < 20) begin
+                $display("FAIL: random phase started only %0d frames", u_model.accepted - accepted_before);
+                errors = errors + 1;
+            end
+            stress = 0;
+        end
+    endtask
+
     integer i, m, p, holes;
     integer random_seed, initial_seed;
     reg seeded;
@@ -273,7 +322,7 @@ module tb_spi_master;
         s_cpol = 0; s_cpha = 0;
 
         repeat (3) @(posedge clk);
-        rst_n = 1;
+        #2 rst_n = 1;                    // between edges: releasing on an edge is a race
 
         for (m = 0; m < 4; m = m + 1)
             for (p = 0; p < NPAT; p = p + 1)
@@ -303,6 +352,7 @@ module tb_spi_master;
         start_while_busy(8'h96, 8'h69);
         for (m = 0; m < 4; m = m + 1)
             reset_mid_transfer(m);
+        random_inputs(60 * (2 * DATA_W * CLK_DIV + CS_SETUP + CS_HOLD + CS_IDLE));
 
         // Check every reachable bin.
         holes = 0;
@@ -325,8 +375,10 @@ module tb_spi_master;
             errors = errors + holes;
         end
 
-        errors = errors + timing_errors + u_checker.errors;
+        errors = errors + timing_errors + u_checker.errors + u_model.errors;
         $display("Protocol checker: %0d frames checked, %0d errors", u_checker.frames, u_checker.errors);
+        $display("Reference model: %0d clocks compared, %0d frames, %0d errors",
+                 u_model.compared, u_model.accepted, u_model.errors);
         $display("Transfers per mode: %0d %0d %0d %0d",
                  mode_tests[0], mode_tests[1], mode_tests[2], mode_tests[3]);
         if (errors == 0) $display("PASS: %0d transfers, 0 errors", tests);

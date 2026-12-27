@@ -37,7 +37,7 @@ module tb_top #(parameter bit VOQ = 1);
     assign m[i].tuser  = m_tuser[i];   assign m[i].tdest  = '0;
 
     axis_protocol_sva #(.NAME("ingress")) u_s_sva (.clk, .rst_n(ctrl.rst_n), .tvalid(s_tvalid[i]), .tready(s_tready[i]),
-      .tlast(s_tlast[i]), .tdata(s_tdata[i]), .tkeep(s_tkeep[i]), .side({s_tdest[i], s_tuser[i]}));
+      .tlast(s_tlast[i]), .tdata(s_tdata[i]), .tkeep(s_tkeep[i]), .side(ctrl.side_noise ? 5'd0 : {s_tdest[i], s_tuser[i]}));
     axis_protocol_sva #(.NAME("egress")) u_m_sva (.clk, .rst_n(ctrl.rst_n), .tvalid(m_tvalid[i]), .tready(m_tready[i]),
       .tlast(m_tlast[i]), .tdata(m_tdata[i]), .tkeep(m_tkeep[i]), .side({1'b0, m_tid[i], m_tuser[i]}));
 

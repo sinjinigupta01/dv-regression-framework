@@ -9,11 +9,16 @@ def cases(seeds):
 
     def add(name, top, params, seed, expected="PASS", required=None, coverage=()):
         # Select testbench sources.
-        src = common + (["{root}/designs/spi/rtl/spi_slave.sv"] if top == "tb_spi_loopback" else [])
+        if top == "tb_spi_slave":
+            src = [common[0], "{root}/designs/spi/rtl/spi_slave.sv"]
+        elif top == "tb_spi_loopback":
+            src = common + ["{root}/designs/spi/rtl/spi_slave.sv", checker]
+        else:
+            src = common + ["{root}/designs/spi/tb/spi_master_model.sv", checker]
         build = ["iverilog", "-g2012", "-Wall", "-s", top]
         for param, value in params.items():
             build += ["-P", f"{top}.{param}={value}"]
-        build += ["-o", "sim", *src, checker, "{root}/designs/spi/tb/" + top + ".sv"]
+        build += ["-o", "sim", *src, "{root}/designs/spi/tb/" + top + ".sv"]
         # Enable stimulus trace.
         argv = ["vvp", "-n", "sim", "+reg_trace"] + ([] if seed is None else [f"+seed={seed}"])
         case = dict(name=name, seed=seed, format="spi", compile=build,
@@ -21,8 +26,8 @@ def cases(seeds):
                     coverage_bins=list(coverage), require_seed_echo=seed is not None)
         # Reject partial positive runs.
         if expected == "PASS":
-            case["expected_transfers"] = 128 if top == "tb_spi_master" else 280
-            case["expected_stimulus_count"] = 133 if top == "tb_spi_master" else 281
+            case["expected_transfers"], case["expected_stimulus_count"] = {
+                "tb_spi_master": (128, 133), "tb_spi_loopback": (280, 281), "tb_spi_slave": (400, 400)}[top]
         elif name.startswith("reject_"):
             case["expected_returncodes"] = [1]
             case["allowed_error_ids"] = ["SIM"]
@@ -31,15 +36,19 @@ def cases(seeds):
         result.append(case)
 
     # Sweep master settings.
-    for div, width, su, hold, idle in [(4,8,4,4,4),(2,8,1,1,1),(3,8,2,5,1),
-                                    (5,8,7,3,9),(8,16,1,8,2),(7,12,3,1,6),(2,2,4,4,4)]:
-        params = dict(CLK_DIV=div, DATA_W=width, CS_SETUP=su, CS_HOLD=hold, CS_IDLE=idle)
+    for div, width, su, hold, idle, indexed in [(4,8,4,4,4,0),(2,8,1,1,1,0),(3,8,2,5,1,0),(5,8,7,3,9,0),
+                                    (8,16,1,8,2,0),(7,12,3,1,6,0),(2,2,4,4,4,0),(4,8,4,4,4,1),(3,12,2,5,1,1)]:
+        params = dict(CLK_DIV=div, DATA_W=width, CS_SETUP=su, CS_HOLD=hold, CS_IDLE=idle, RX_INDEXED=indexed)
         bins = [f"mode{mode}.{pattern}" for mode in range(4)
                 for pattern in ("all0","all1","alternating","other")
                 if width != 2 or pattern != "other"] + ["busy_start_ignored","reset_recovered"]
         for seed in [None, *seeds]:
-            add(f"master_d{div}_w{width}_s{su}_h{hold}_i{idle}", "tb_spi_master",
+            add(f"master_d{div}_w{width}_s{su}_h{hold}_i{idle}" + "_indexed" * indexed, "tb_spi_master",
                 params, seed, coverage=bins)
+    # Slave on its own, against a per-clock model.
+    for width in (8, 2, 13):
+        for seed in [None, *seeds]:
+            add(f"slave_w{width}", "tb_spi_slave", dict(DATA_W=width), seed)
     # Sweep slave clock settings.
     for div, period, su, hold, width, idle, expected in [
             (4,8,4,4,8,4,"PASS"),(3,8,3,1,8,4,"PASS"),(7,20,7,1,8,4,"PASS"),

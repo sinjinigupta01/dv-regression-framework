@@ -3,6 +3,7 @@ module tb_top;
   timeprecision 1ps;
   import uvm_pkg::*;
   import axi_lite_pkg::*;
+  import axi_duplex_pkg::*;
 
   bit clk;
   always #5 clk = ~clk;
@@ -23,6 +24,9 @@ module tb_top;
     repeat (3) @(negedge clk);
     bus.rst_n = 1;
   end
+
+  int reg_seed;            // echoed for the regression runner
+  initial if ($value$plusargs("reg_seed=%d", reg_seed)) $display("Regression seed: %0d", reg_seed);
 
   initial begin
     uvm_config_db#(virtual axi_lite_if)::set(null, "*", "bus", bus);

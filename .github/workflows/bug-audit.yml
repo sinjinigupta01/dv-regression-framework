@@ -1,0 +1,50 @@
+name: Bug audit
+on:
+  push:
+    branches: [main, bug-audit]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    name: ${{ matrix.target }} ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [axi_lite_regs, axi_lite_peripheral, axi_spi, reset_sync spi_slave, spi_master]
+        shard: [0/1]
+        include:
+          - {target: router_voq, shard: 0/6}
+          - {target: router_voq, shard: 1/6}
+          - {target: router_voq, shard: 2/6}
+          - {target: router_voq, shard: 3/6}
+          - {target: router_voq, shard: 4/6}
+          - {target: router_voq, shard: 5/6}
+          - {target: router_single, shard: 0/3}
+          - {target: router_single, shard: 1/3}
+          - {target: router_single, shard: 2/3}
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Plant bugs and require every one to be caught or reviewed
+        shell: bash
+        run: |
+          source setup.sh
+          pip install -q yowasp-yosys
+          python3 scripts/bug_audit.py --target ${{ matrix.target }} --shard ${{ matrix.shard }} --prove
+      - name: Name the report
+        id: name
+        if: always()
+        run: echo "name=$(echo '${{ matrix.target }}-${{ matrix.shard }}' | tr '/ ' '__')" >> "$GITHUB_OUTPUT"
+      - run: cat build/audit/report.md >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: audit-${{ steps.name.outputs.name }}
+          path: |
+            build/audit/report.md
+            build/audit/bugs.json
